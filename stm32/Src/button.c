@@ -7,6 +7,8 @@ static gpio_pin_t button_pin = {GPIOA, 0, GPIO_MODE_INPUT};
 static button_callback_t button_cb = 0;
 static uint32_t last_edge_ms = 0;
 
+/* Sets up the blue button (PA0) to trigger an interrupt when it is pressed.
+ * cb is the function to call on each press. */
 void button_init(button_callback_t cb)
 {
     button_cb = cb;
@@ -32,6 +34,7 @@ void button_init(button_callback_t cb)
     NVIC_EnableIRQ(EXTI0_IRQn);
 }
 
+/* Returns 1 while the button is held down. */
 uint8_t button_read(void)
 {
     gpio_state_t state;
@@ -41,6 +44,7 @@ uint8_t button_read(void)
     return (uint8_t)state;
 }
 
+/* Runs when the button is pressed. Ignores contact bounce, then calls the callback. */
 void EXTI0_IRQHandler(void)
 {
     if (EXTI->PR & EXTI_PR_PR0) {

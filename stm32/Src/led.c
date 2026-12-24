@@ -22,6 +22,7 @@ static uint8_t pending_led_state = 0x00;
 static uint32_t led_interval_ms = 0;
 static uint32_t led_elapsed_ms = 0;
 
+/* Sets up the 8 LED pins as outputs and turns every LED off. */
 void led_init(void)
 {
     for (uint8_t i = 0; i < LED_COUNT; i++) {
@@ -35,6 +36,7 @@ void led_init(void)
     led_elapsed_ms = 0;
 }
 
+/* Writes a pattern to the LEDs. Each bit of mask is one LED. */
 static void led_apply_mask(uint8_t mask)
 {
     for (uint8_t i = 0; i < LED_COUNT; i++) {
@@ -44,6 +46,7 @@ static void led_apply_mask(uint8_t mask)
     current_led_state = mask;
 }
 
+/* Turns one LED (0 to 7) on or off. */
 void led_set(uint8_t led_index, uint8_t on)
 {
     if (led_index >= LED_COUNT) return;
@@ -57,6 +60,7 @@ void led_set(uint8_t led_index, uint8_t on)
     }
 }
 
+/* Switches one LED to the opposite state. */
 void led_toggle(uint8_t led_index)
 {
     if (led_index >= LED_COUNT) return;
@@ -68,12 +72,14 @@ void led_toggle(uint8_t led_index)
     }
 }
 
+/* Returns 1 if the given LED is on. */
 uint8_t led_get(uint8_t led_index)
 {
     if (led_index >= LED_COUNT) return 0;
     return (current_led_state >> led_index) & 0x1U;
 }
 
+/* Sets all 8 LEDs at once from a bit pattern. */
 void led_set_all(uint8_t mask)
 {
     pending_led_state = mask;
@@ -83,18 +89,21 @@ void led_set_all(uint8_t mask)
     }
 }
 
+/* Returns the current pattern of all 8 LEDs. */
 uint8_t led_get_all(void)
 {
     return current_led_state;
 }
 
+/* Sets the shortest time between LED changes, in ms. 0 means no limit. */
 void led_set_rate_limit(uint32_t interval_ms)
 {
     led_interval_ms = interval_ms;
     led_elapsed_ms = 0;
 }
 
-/* Call this every 1 ms from a timer interrupt */
+/* Shows any waiting LED change once the rate limit allows it.
+ * Call this every 1 ms from a timer interrupt. */
 void led_task_1ms(void)
 {
     if (led_interval_ms == 0) return;

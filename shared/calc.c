@@ -18,6 +18,7 @@ typedef struct {
 
 static float parse_sum(Parser *p);
 
+/* Records an error and where it happened. Returns 0 so callers can return it directly. */
 static float fail(Parser *p, CalcStatus status, uint8_t pos)
 {
     if (p->status == CALC_OK) {       /* keep the first error only */
@@ -27,21 +28,25 @@ static float fail(Parser *p, CalcStatus status, uint8_t pos)
     return 0.0f;
 }
 
+/* Skips spaces and returns the next character without using it up. */
 static char peek(Parser *p)
 {
     while (p->text[p->pos] == ' ' || p->text[p->pos] == '\t') p->pos++;
     return p->text[p->pos];
 }
 
+/* Returns 1 for the characters 0 to 9. */
 static uint8_t is_digit(char c) { return c >= '0' && c <= '9'; }
 
-/* Any step that leaves the float range is reported instead of printing "inf". */
+/* Checks the result of each calculation.
+ * Any step that leaves the float range is reported instead of printing "inf". */
 static float check_range(Parser *p, float value, uint8_t pos)
 {
     if (isinf(value) || isnan(value)) return fail(p, CALC_ERR_OVERFLOW, pos);
     return value;
 }
 
+/* Multiplies value by 10 to the power of exponent. */
 static float scale_by_ten(float value, int16_t exponent)
 {
     float power = 1.0f;
@@ -58,6 +63,7 @@ static float scale_by_ten(float value, int16_t exponent)
     return exponent < 0 ? value / power : value * power;
 }
 
+/* Reads a number such as 12, 4.25 or 1.5e8. */
 static float parse_number(Parser *p)
 {
     uint8_t  start = p->pos;
@@ -121,6 +127,7 @@ static float parse_brackets(Parser *p)
     return value;
 }
 
+/* Reads a single value: a number, a bracketed expression or sqrt(...). */
 static float parse_primary(Parser *p)
 {
     char c = peek(p);
@@ -147,6 +154,7 @@ static float parse_primary(Parser *p)
     return fail(p, CALC_ERR_SYNTAX, start);
 }
 
+/* Reads a value with any number of + or - signs in front of it. */
 static float parse_signed(Parser *p)
 {
     uint8_t negative = 0;
@@ -162,6 +170,7 @@ static float parse_signed(Parser *p)
     return negative ? -value : value;
 }
 
+/* Handles * and /, which are worked out before + and -. */
 static float parse_product(Parser *p)
 {
     float value = parse_signed(p);
@@ -181,6 +190,7 @@ static float parse_product(Parser *p)
     return value;
 }
 
+/* Handles + and -, the last operations to be worked out. */
 static float parse_sum(Parser *p)
 {
     float value = parse_product(p);
@@ -195,6 +205,7 @@ static float parse_sum(Parser *p)
     return value;
 }
 
+/* Evaluates a whole expression, and checks that nothing is left over at the end. */
 CalcStatus calc_evaluate(const char *text, float *value, uint8_t *position)
 {
     Parser p;
@@ -217,6 +228,7 @@ CalcStatus calc_evaluate(const char *text, float *value, uint8_t *position)
 
 /* ---- Number to text. printf("%f") is left out of the Arduino build by default. ---- */
 
+/* Writes a whole number as text. Returns the number of characters. */
 static uint8_t put_unsigned(uint32_t n, char *out)
 {
     char reversed[10];
@@ -230,7 +242,8 @@ static uint8_t put_unsigned(uint32_t n, char *out)
     return count;
 }
 
-/* Adding 0.5f and truncating is wrong above 2^23, where floats have no halves. */
+/* Rounds to the nearest whole number.
+ * Adding 0.5f and truncating is wrong above 2^23, where floats have no halves. */
 static uint32_t round_to_integer(float value)
 {
     uint32_t n = (uint32_t)value;
@@ -267,6 +280,7 @@ static uint8_t put_decimal(uint32_t whole, uint32_t fraction, uint8_t places, ch
     return len;
 }
 
+/* Turns a result into text, as an ordinary decimal or with an exponent. */
 uint8_t calc_format(float value, char *out)
 {
     uint8_t len = 0;

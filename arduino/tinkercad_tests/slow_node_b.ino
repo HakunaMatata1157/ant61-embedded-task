@@ -7,26 +7,32 @@
 //         5 negative root, 6 too large, 7 too many brackets
 #include <SoftwareSerial.h>
 
+// The link to Board A: receive on pin 10, send on pin 11.
 SoftwareSerial linkPort(10, 11);
 
 // TinkerCAD scrambled the link at 9600. Both boards must use the same value.
 // If frames are still damaged, change 1200 to 300 on BOTH boards.
 const int LINK_SPEED = 1200;
 
+// The parser: position in the text, bracket depth, and the first error found.
 byte parsePos = 0;
 byte parseDepth = 0;
 byte parseError = 0;
 byte parseErrorPos = 0;
 
+// The answer being written as text
 char answer[20];
 byte answerLength = 0;
 
+// LED flashing
 boolean flashing = false;
 unsigned long flashStart = 0;
 
 // Needed because brackets make the parser call itself.
 float parseSum();
 
+// The message being received. rxState is the part expected next:
+// 0 start, 1 length, 2 sequence, 3 type, 4 text, 5 CRC high, 6 CRC low, 7 end.
 byte rxState = 0;
 byte rxCount = 0;
 byte rxLength = 0;
@@ -42,6 +48,7 @@ void sendByte(byte value) {
   delay(5);
 }
 
+// Adds one byte to the running CRC, which is used to detect damage.
 unsigned int addCrc(unsigned int crc, byte value) {
   crc = crc ^ ((unsigned int)value << 8);
   for (int i = 0; i < 8; i++) {
@@ -132,11 +139,13 @@ int checkGap() {
   return 0;
 }
 
+// Starts three flashes of the built-in LED.
 void startFlashing() {
   flashing = true;
   flashStart = millis();
 }
 
+// Works out from the time whether the LED should be on right now.
 void updateLed() {
   unsigned long phase = (millis() - flashStart) / 500;
   if (phase >= 6) {
@@ -149,7 +158,7 @@ void updateLed() {
   }
 }
 
-// Keeps the first error only.
+// Records an error and where it happened. Keeps the first error only.
 float failAt(byte code, byte position) {
   if (parseError == 0) {
     parseError = code;
@@ -158,6 +167,7 @@ float failAt(byte code, byte position) {
   return 0.0;
 }
 
+// Skips spaces and returns the next character without using it up.
 char nextChar() {
   while (rxText[parsePos] == 32 || rxText[parsePos] == 9) {
     parsePos++;
@@ -165,10 +175,12 @@ char nextChar() {
   return rxText[parsePos];
 }
 
+// Returns true if the character at this position is 0 to 9.
 boolean digitAt(byte position) {
   return rxText[position] >= 48 && rxText[position] <= 57;
 }
 
+// Reports an error if a result is too large for a float.
 float checkRange(float value, byte position) {
   if (value > 3.4028235e38 || value < -3.4028235e38 || value != value) {
     return failAt(6, position);
@@ -176,6 +188,7 @@ float checkRange(float value, byte position) {
   return value;
 }
 
+// Multiplies value by 10 to the power of exponent.
 float scaleByTen(float value, int exponent) {
   float power = 1.0;
   int n = exponent;
@@ -202,6 +215,7 @@ float scaleByTen(float value, int exponent) {
   return value * power;
 }
 
+// Reads a number such as 12, 4.25 or 1.5e8.
 float parseNumber() {
   byte start = parsePos;
   unsigned long digits = 0;
@@ -257,6 +271,7 @@ float parseNumber() {
   return checkRange(scaleByTen((float)digits, exponent), start);
 }
 
+// Reads a bracketed expression, up to 10 levels deep.
 float parseBrackets() {
   float value;
   if (parseDepth >= 10) {
@@ -288,6 +303,7 @@ boolean takeLetter(char letter) {
   return true;
 }
 
+// Reads a single value: a number, a bracketed expression or sqrt(...).
 float parsePrimary() {
   char c = nextChar();
   byte start = parsePos;
@@ -321,6 +337,7 @@ float parsePrimary() {
   return failAt(1, start);
 }
 
+// Reads a value with any number of + or - signs in front of it.
 float parseSigned() {
   boolean negative = false;
   float value;
@@ -337,6 +354,7 @@ float parseSigned() {
   return value;
 }
 
+// Handles * and /, which are worked out before + and -.
 float parseProduct() {
   float value = parseSigned();
   while (parseError == 0 && (nextChar() == '*' || nextChar() == '/')) {
@@ -360,6 +378,7 @@ float parseProduct() {
   return value;
 }
 
+// Handles + and -, the last operations to be worked out.
 float parseSum() {
   float value = parseProduct();
   while (parseError == 0 && (nextChar() == '+' || nextChar() == '-')) {
@@ -380,6 +399,7 @@ float parseSum() {
   return value;
 }
 
+// Evaluates the whole expression, and checks that nothing is left over at the end.
 float evaluate() {
   float value;
   parsePos = 0;
@@ -397,12 +417,14 @@ float evaluate() {
   return value;
 }
 
+// Adds one character to the answer.
 void addChar(char c) {
   answer[answerLength] = c;
   answerLength++;
   answer[answerLength] = 0;
 }
 
+// Adds a whole number to the answer.
 void addWhole(unsigned long n) {
   unsigned long divisor = 1;
   while (n / divisor >= 10) {
@@ -414,6 +436,7 @@ void addWhole(unsigned long n) {
   }
 }
 
+// Adds a number with decimals to the answer.
 // Trailing zeros are dropped but one decimal is always kept.
 void addDecimal(unsigned long whole, unsigned long fraction, byte places) {
   addWhole(whole);
@@ -449,6 +472,7 @@ unsigned long fractionDigits(float fraction, byte places) {
   return digits;
 }
 
+// Turns a result into text, as an ordinary decimal or with an exponent.
 void formatAnswer(float value) {
   answerLength = 0;
   if (value < 0.0) {
@@ -511,7 +535,7 @@ void formatAnswer(float value) {
   }
 }
 
-// Sends the text held in answer.
+// Builds a message around the text held in answer and sends it to Board A.
 void sendReply(byte type, byte replySequence) {
   unsigned int crc = 0xFFFF;
   crc = addCrc(crc, answerLength);
@@ -532,8 +556,10 @@ void sendReply(byte type, byte replySequence) {
   sendByte((byte)3);
 }
 
+// Acts on a finished message: evaluates it and replies, or asks for a resend.
 void handleResult(int event) {
   float value;
+  // Damaged: ask Board A to resend, and list the bytes that arrived.
   if (event == 2) {
     answerLength = 0;
     sendReply(4, 0);
@@ -551,6 +577,7 @@ void handleResult(int event) {
     startFlashing();
     return;
   }
+  // Ignore anything that is not a complete expression.
   if (event != 1 || rxType != 1) {
     return;
   }
@@ -572,6 +599,7 @@ void handleResult(int event) {
   }
 }
 
+// Runs once at start-up: sets up the LED and both serial ports.
 void setup() {
   pinMode(13, OUTPUT);
   Serial.begin(9600);
@@ -579,6 +607,7 @@ void setup() {
   Serial.println("Board B ready");
 }
 
+// Runs repeatedly: answer requests, check for incomplete messages, update the LED.
 void loop() {
   while (linkPort.available() > 0) {
     handleResult(receiveByte(linkPort.read()));

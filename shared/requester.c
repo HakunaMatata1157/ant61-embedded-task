@@ -1,5 +1,6 @@
 #include "requester.h"
 
+/* Prepares Board A's side of the link. send and clock_ms come from the board. */
 void requester_init(Requester *r, SendFunction send, ClockFunction clock_ms)
 {
     r->send = send;
@@ -11,6 +12,7 @@ void requester_init(Requester *r, SendFunction send, ClockFunction clock_ms)
     frame_reset(&r->rx);
 }
 
+/* Sends the current frame, adding a deliberate fault if one was requested. */
 static void transmit(Requester *r)
 {
     uint8_t last = r->frame_length - 2;     /* low byte of the CRC */
@@ -27,12 +29,14 @@ static void transmit(Requester *r)
     r->sent_ms = r->clock_ms();
 }
 
+/* Sends the request again, or gives up after the last attempt. */
 static void retry(Requester *r)
 {
     if (r->attempts >= MAX_ATTEMPTS) r->state = REQUEST_FAILED;
     else transmit(r);
 }
 
+/* Starts a new request and sends it for the first time. */
 uint8_t requester_start(Requester *r, const char *text, uint8_t length)
 {
     if (r->state != REQUEST_IDLE || length == 0 || length > FRAME_MAX_PAYLOAD) return 0;
@@ -45,6 +49,7 @@ uint8_t requester_start(Requester *r, const char *text, uint8_t length)
     return 1;
 }
 
+/* Handles one byte from Board B, and acts when it completes a reply. */
 void requester_receive(Requester *r, uint8_t byte)
 {
     if (r->state != REQUEST_IDLE && r->state != REQUEST_WAITING) return;  /* keep the reply */
@@ -62,6 +67,7 @@ void requester_receive(Requester *r, uint8_t byte)
     }
 }
 
+/* Retries if a reply is overdue, then reports the state of the request. */
 RequestState requester_poll(Requester *r)
 {
     RequestState current;

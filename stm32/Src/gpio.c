@@ -1,11 +1,13 @@
 #include "gpio.h"
 
+/* Returns 1 if the port is one of GPIOA to GPIOF. */
 static int gpio_is_valid_port(GPIO_TypeDef *port)
 {
     return (port == GPIOA || port == GPIOB || port == GPIOC ||
             port == GPIOD || port == GPIOE || port == GPIOF);
 }
 
+/* Turns on the clock for one GPIO port. A port does nothing until this is done. */
 static void gpio_enable_clock(GPIO_TypeDef *port)
 {
     if (port == GPIOA) RCC->AHBENR |= RCC_AHBENR_GPIOAEN;
@@ -16,6 +18,8 @@ static void gpio_enable_clock(GPIO_TypeDef *port)
     else if (port == GPIOF) RCC->AHBENR |= RCC_AHBENR_GPIOFEN;
 }
 
+/* Sets one pin up as an input or an output.
+ * Returns 0, or a negative number if the pin description is invalid. */
 int gpio_init(const gpio_pin_t *gpio)
 {
     if (gpio == 0) return -1;
@@ -42,6 +46,7 @@ int gpio_init(const gpio_pin_t *gpio)
     return 0;
 }
 
+/* Drives an output pin high or low. Returns an error if the pin is not an output. */
 int gpio_write(const gpio_pin_t *gpio, gpio_state_t state)
 {
     if (gpio == 0) return -1;
@@ -62,6 +67,7 @@ int gpio_write(const gpio_pin_t *gpio, gpio_state_t state)
     return 0;
 }
 
+/* Reads whether a pin is high or low and stores the answer in *state. */
 int gpio_read(const gpio_pin_t *gpio, gpio_state_t *state)
 {
     if (gpio == 0 || state == 0) return -1;
@@ -72,6 +78,7 @@ int gpio_read(const gpio_pin_t *gpio, gpio_state_t *state)
     return 0;
 }
 
+/* Switches an output pin to the opposite level. */
 int gpio_toggle(const gpio_pin_t *gpio)
 {
     if (gpio == 0) return -1;

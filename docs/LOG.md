@@ -16,7 +16,31 @@
 
 **Emulation.** Ran both sketches on two emulated Unos, and both STM32 programs on two emulated F303s. Three STM32 checks failed at different points. Each was a fault in the test script, not the firmware: matching the welcome message by mistake, expecting 9 answers when 8 were sent, and log lines mixing with the values being read.
 
+### Getting it to run in TinkerCAD
+
+Passing in the emulator did not mean it would run in TinkerCAD. This took several attempts. The sketches are in `arduino/tinkercad_tests/`.
+
+| Step | Tried | Result | What it showed |
+|---|---|---|---|
+| 1 | The original sketches | "invalid header file" | TinkerCAD could not compile them |
+| 2 | A very small test sketch on both boards | Same error | Something was also wrong with that circuit, not only the code |
+| 3 | A new circuit with only a blink sketch | Worked on both boards | The new circuit was sound |
+| 4 | `fixed_node`: the same code inside a namespace | Same error | The theory was wrong, or not the whole cause |
+| 5 | `plain_node`: rewritten in basic Arduino code | Compiled, but "No reply from Board B" after 4 attempts | The compile problem was solved. The link was not working |
+| 6 | Read Board B's Serial Monitor | "Damaged frame, asked for a resend" | Board B was receiving, so the wire from A to B was good. The data was being scrambled |
+| 7 | `slow_node`: 1200 baud, a rest after each byte, longer timeouts | **Works** | The link had been too fast for TinkerCAD |
+
+**The theory behind step 4.** Arduino tools add a declaration for each function, and older versions can place it above the types it uses. The original sketches failed to compile when this was reproduced outside TinkerCAD. The namespace fixed that, but not the TinkerCAD error. The exact feature TinkerCAD rejects was never found; avoiding all the likely ones was quicker.
+
+**Why speed was suspected in step 7.** At 9600 baud each bit lasts about 104 microseconds. Passing signals between the emulated boards only once every 100 microseconds produced the same failure: damaged frames on Board B and no reply on Board A. TinkerCAD's real timing was not measured, so this is the likely cause, not a proven one.
+
+**What the protocol contributed.** The CRC rejected the scrambled messages, so no wrong answer was shown. The "Damaged frame" message on Board B is also what separated a timing fault from a wiring fault.
+
+<!-- Tanish: add your own notes here. For example, what you expected at each step, and what you would try first next time. -->
+
 ## Next
 
-- [ ] Run in TinkerCAD and record what happens
+- [x] Run in TinkerCAD and record what happens
+- [ ] In TinkerCAD, try `!crc`, `!drop`, a removed wire and an 80-character expression
+- [ ] Bring the `slow_node` sketches under the automated tests
 - [ ] Try on physical boards if any become available

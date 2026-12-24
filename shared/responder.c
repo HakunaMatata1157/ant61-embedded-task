@@ -1,12 +1,14 @@
 #include "responder.h"
 
-/* Every reply is small: a result, or two bytes describing an error. */
+/* Builds a reply and sends it to Board A.
+ * Every reply is small: a result, or two bytes describing an error. */
 static void reply(Responder *r, uint8_t type, uint8_t sequence, const uint8_t *data, uint8_t length)
 {
     uint8_t frame[CALC_RESULT_SIZE + FRAME_OVERHEAD];
     r->send(frame, frame_build(frame, type, sequence, data, length));
 }
 
+/* Acts on a finished frame: evaluates the expression and replies, or asks for a resend. */
 static ResponderEvent handle(Responder *r, FrameEvent event)
 {
     float value;
@@ -34,6 +36,7 @@ static ResponderEvent handle(Responder *r, FrameEvent event)
     }
 }
 
+/* Prepares Board B's side of the link. send comes from the board. */
 void responder_init(Responder *r, SendFunction send)
 {
     r->send = send;
@@ -42,11 +45,13 @@ void responder_init(Responder *r, SendFunction send)
     frame_reset(&r->rx);
 }
 
+/* Handles one byte from Board A, and replies when it completes a request. */
 ResponderEvent responder_receive(Responder *r, uint8_t byte, uint32_t now_ms)
 {
     return handle(r, frame_receive(&r->rx, byte, now_ms));
 }
 
+/* Asks for a resend if a request stopped part-way through. */
 ResponderEvent responder_poll(Responder *r, uint32_t now_ms)
 {
     return handle(r, frame_check_gap(&r->rx, now_ms));

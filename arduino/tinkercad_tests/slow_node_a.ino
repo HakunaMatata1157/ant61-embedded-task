@@ -5,17 +5,20 @@
 // Types: 1 evaluate, 2 result, 3 error, 4 please resend
 #include <SoftwareSerial.h>
 
+// The link to Board B: receive on pin 10, send on pin 11.
 SoftwareSerial linkPort(10, 11);
 
 // TinkerCAD scrambled the link at 9600. Both boards must use the same value.
 // If frames are still damaged, change 1200 to 300 on BOTH boards.
 const int LINK_SPEED = 1200;
 
+// The line being typed
 char inputLine[81];
 byte inputLength = 0;
 boolean inputTooLong = false;
 unsigned long lastKeyTime = 0;
 
+// The request in progress. fault is 1 to damage it or 2 to lose it, for demos.
 boolean waiting = false;
 byte attempts = 0;
 byte sequence = 0;
@@ -24,9 +27,12 @@ int fault = 0;
 unsigned long sentTime = 0;
 unsigned long requestTime = 0;
 
+// LED flashing
 boolean flashing = false;
 unsigned long flashStart = 0;
 
+// The message being received. rxState is the part expected next:
+// 0 start, 1 length, 2 sequence, 3 type, 4 text, 5 CRC high, 6 CRC low, 7 end.
 byte rxState = 0;
 byte rxCount = 0;
 byte rxLength = 0;
@@ -42,6 +48,7 @@ void sendByte(byte value) {
   delay(5);
 }
 
+// Adds one byte to the running CRC, which is used to detect damage.
 unsigned int addCrc(unsigned int crc, byte value) {
   crc = crc ^ ((unsigned int)value << 8);
   for (int i = 0; i < 8; i++) {
@@ -132,11 +139,13 @@ int checkGap() {
   return 0;
 }
 
+// Starts three flashes of the built-in LED.
 void startFlashing() {
   flashing = true;
   flashStart = millis();
 }
 
+// Works out from the time whether the LED should be on right now.
 void updateLed() {
   unsigned long phase = (millis() - flashStart) / 500;
   if (phase >= 6) {
@@ -149,11 +158,13 @@ void updateLed() {
   }
 }
 
+// Builds the message around the typed expression and sends it to Board B.
 void sendRequest() {
   unsigned int crc = 0xFFFF;
   byte lowPart;
 
   attempts++;
+  // Work out the CRC over everything except the start, CRC and end bytes.
   crc = addCrc(crc, sentLength);
   crc = addCrc(crc, sequence);
   crc = addCrc(crc, 1);
@@ -161,9 +172,11 @@ void sendRequest() {
     crc = addCrc(crc, inputLine[i]);
   }
   lowPart = lowByte(crc);
+  // Flip one bit of the CRC so that Board B sees a damaged message.
   if (fault == 1) {
     lowPart = lowPart ^ 1;
   }
+  // Send the message, or skip this step to act as if it was lost.
   if (fault != 2) {
     sendByte((byte)2);
     sendByte(sentLength);
@@ -180,6 +193,7 @@ void sendRequest() {
   sentTime = millis();
 }
 
+// Prints how many attempts the request took and how long it took.
 void printAttempts() {
   Serial.print("   (");
   Serial.print(attempts);
@@ -192,11 +206,13 @@ void printAttempts() {
   Serial.println(" ms)");
 }
 
+// Clears the current request so that a new line can be typed.
 void finishRequest() {
   waiting = false;
   inputLength = 0;
 }
 
+// Sends the request again, or gives up after 4 attempts.
 void retryRequest() {
   if (attempts < 4) {
     sendRequest();
@@ -208,6 +224,7 @@ void retryRequest() {
   startFlashing();
 }
 
+// Turns an error code from Board B into words for the user.
 void printError(int code) {
   if (code == 1) Serial.print("syntax error");
   else if (code == 2) Serial.print("unmatched bracket");
@@ -219,14 +236,17 @@ void printError(int code) {
   else Serial.print("unknown error");
 }
 
+// Acts on a complete message from Board B.
 void handleFrame() {
   if (!waiting) {
     return;
   }
+  // Board B received a damaged message and wants it again.
   if (rxType == 4) {
     retryRequest();
     return;
   }
+  // A late reply to an earlier request: ignore it.
   if (rxSequence != sequence) {
     return;
   }
@@ -245,6 +265,7 @@ void handleFrame() {
   }
 }
 
+// Acts on a finished line: runs a demo command, or sends the expression to Board B.
 void handleLine() {
   inputLine[inputLength] = 0;
   if (inputTooLong) {
@@ -272,6 +293,7 @@ void handleLine() {
   inputTooLong = false;
 }
 
+// Collects typed characters until the line is finished.
 // A pause of 200 ms also ends a line, in case no newline is sent.
 void readKeyboard() {
   while (Serial.available() > 0) {
@@ -293,6 +315,7 @@ void readKeyboard() {
   }
 }
 
+// Runs once at start-up: sets up the LED and both serial ports.
 void setup() {
   pinMode(13, OUTPUT);
   Serial.begin(9600);
@@ -300,6 +323,7 @@ void setup() {
   Serial.println("Board A ready. Type an expression, e.g. -sqrt(2+4.25*8)");
 }
 
+// Runs repeatedly: check for replies, retry or read the keyboard, update the LED.
 void loop() {
   while (linkPort.available() > 0) {
     if (receiveByte(linkPort.read()) == 1) {

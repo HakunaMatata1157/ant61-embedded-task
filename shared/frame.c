@@ -5,7 +5,8 @@
 enum { WAIT_STX, WAIT_LENGTH, WAIT_SEQUENCE, WAIT_TYPE, WAIT_PAYLOAD,
        WAIT_CRC_HIGH, WAIT_CRC_LOW, WAIT_ETX };
 
-/* CRC-16/CCITT-FALSE, one bit at a time: slower than a table but needs no memory. */
+/* Adds one byte to the running CRC.
+ * CRC-16/CCITT-FALSE, one bit at a time: slower than a table but needs no memory. */
 uint16_t frame_crc(uint16_t crc, uint8_t byte)
 {
     uint8_t i;
@@ -16,6 +17,8 @@ uint16_t frame_crc(uint16_t crc, uint8_t byte)
     return crc;
 }
 
+/* Builds a complete frame in out, ready to send. Returns its size, or 0 if the
+ * payload is too long. */
 uint8_t frame_build(uint8_t *out, uint8_t type, uint8_t sequence,
                     const uint8_t *payload, uint8_t length)
 {
@@ -35,17 +38,21 @@ uint8_t frame_build(uint8_t *out, uint8_t type, uint8_t sequence,
     return length + FRAME_OVERHEAD;
 }
 
+/* Makes the receiver wait for the start of a new frame. */
 void frame_reset(FrameReceiver *rx)
 {
     rx->state = WAIT_STX;
 }
 
+/* Gives up on the current frame and reports it as damaged. */
 static FrameEvent reject(FrameReceiver *rx)
 {
     rx->state = WAIT_STX;
     return FRAME_BAD;
 }
 
+/* Feeds in one received byte. Returns FRAME_GOOD or FRAME_BAD when a frame ends,
+ * and FRAME_NONE while there is more to come. */
 FrameEvent frame_receive(FrameReceiver *rx, uint8_t byte, uint32_t now_ms)
 {
     rx->last_byte_ms = now_ms;
@@ -102,7 +109,8 @@ FrameEvent frame_receive(FrameReceiver *rx, uint8_t byte, uint32_t now_ms)
     }
 }
 
-/* Call regularly. Without this, one lost byte would leave the receiver waiting forever. */
+/* Abandons a frame that stopped part-way through.
+ * Call regularly. Without this, one lost byte would leave the receiver waiting forever. */
 FrameEvent frame_check_gap(FrameReceiver *rx, uint32_t now_ms)
 {
     if (rx->state != WAIT_STX && now_ms - rx->last_byte_ms > FRAME_GAP_MS) return reject(rx);

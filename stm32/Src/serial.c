@@ -24,6 +24,7 @@ struct _SerialPort {
     uint8_t tx_buffer[BUFFER_SIZE];
 };
 
+/* Hardware details of the port that goes to the PC. */
 SerialPort CONSOLE_PORT = {
     .UART = USART1, .GPIO = GPIOC,
     .clock_register = &RCC->APB2ENR, .clock_bit = RCC_APB2ENR_USART1EN,
@@ -31,6 +32,7 @@ SerialPort CONSOLE_PORT = {
     .tx_pin = 4, .rx_pin = 5, .irq = USART1_IRQn
 };
 
+/* Hardware details of the port that goes to the other board. */
 SerialPort LINK_PORT = {
     .UART = USART3, .GPIO = GPIOC,
     .clock_register = &RCC->APB1ENR, .clock_bit = RCC_APB1ENR_USART3EN,
@@ -38,7 +40,7 @@ SerialPort LINK_PORT = {
     .tx_pin = 10, .rx_pin = 11, .irq = USART3_IRQn
 };
 
-/* Both ports use alternate function 7 on their pins. */
+/* Connects one pin to its UART. Both ports use alternate function 7 on their pins. */
 static void configure_pin(GPIO_TypeDef *gpio, uint8_t pin, uint32_t pull)
 {
     uint32_t two_bits = 2u * pin;
@@ -50,6 +52,7 @@ static void configure_pin(GPIO_TypeDef *gpio, uint8_t pin, uint32_t pull)
     gpio->MODER   = (gpio->MODER & ~(3u << two_bits)) | (2u << two_bits);
 }
 
+/* Turns on a serial port: its clocks, pins, baud rate and interrupts. */
 void SerialInitialise(uint32_t baud, SerialPort *port)
 {
     RCC->AHBENR |= port->gpio_clock_bit;
@@ -64,6 +67,7 @@ void SerialInitialise(uint32_t baud, SerialPort *port)
     NVIC_EnableIRQ(port->irq);
 }
 
+/* Adds bytes to the transmit queue. The interrupt then sends them one at a time. */
 void sendBytes(const uint8_t *data, uint32_t length, SerialPort *port)
 {
     while (length--) {
@@ -80,6 +84,7 @@ void sendBytes(const uint8_t *data, uint32_t length, SerialPort *port)
     }
 }
 
+/* Queues a text string for sending. */
 void sendString(const char *text, SerialPort *port)
 {
     uint32_t length = 0;
@@ -87,6 +92,7 @@ void sendString(const char *text, SerialPort *port)
     sendBytes((const uint8_t *)text, length, port);
 }
 
+/* Takes the oldest received byte from the queue. Returns 0 if the queue is empty. */
 uint8_t SerialRead(SerialPort *port, uint8_t *byte)
 {
     if (port->rx_tail == port->rx_head) return 0;
@@ -95,11 +101,14 @@ uint8_t SerialRead(SerialPort *port, uint8_t *byte)
     return 1;
 }
 
+/* Returns how many received bytes have been lost since start-up. */
 uint32_t SerialLostBytes(const SerialPort *port)
 {
     return port->lost_bytes;
 }
 
+/* Does the work for both ports: clears errors, stores a received byte in the
+ * receive queue, and sends the next byte from the transmit queue. */
 static void handle_interrupt(SerialPort *port)
 {
     uint32_t flags = port->UART->ISR;
@@ -132,5 +141,7 @@ static void handle_interrupt(SerialPort *port)
     }
 }
 
+/* Interrupt for the port that goes to the PC. */
 void USART1_EXTI25_IRQHandler(void) { handle_interrupt(&CONSOLE_PORT); }
+/* Interrupt for the port that goes to the other board. */
 void USART3_EXTI28_IRQHandler(void) { handle_interrupt(&LINK_PORT); }

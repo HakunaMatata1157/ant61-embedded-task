@@ -1,5 +1,6 @@
 #include "status_text.h"
 
+/* Turns an error code from Board B into words for the user. */
 const char *calc_status_text(uint8_t status)
 {
     switch (status) {
