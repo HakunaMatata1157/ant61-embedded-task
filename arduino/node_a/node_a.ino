@@ -150,6 +150,7 @@ void    blinker_start(Blinker *b, uint8_t flashes, uint32_t now_ms);
 uint8_t blinker_level(Blinker *b, uint32_t now_ms);   /* 1 while the LED should be on */
 
 /* ----- shared/status_text.c ----- */
+/* Turns an error code from Board B into words for the user. */
 const char *calc_status_text(uint8_t status)
 {
     switch (status) {
@@ -170,7 +171,8 @@ const char *calc_status_text(uint8_t status)
 enum { WAIT_STX, WAIT_LENGTH, WAIT_SEQUENCE, WAIT_TYPE, WAIT_PAYLOAD,
        WAIT_CRC_HIGH, WAIT_CRC_LOW, WAIT_ETX };
 
-/* CRC-16/CCITT-FALSE, one bit at a time: slower than a table but needs no memory. */
+/* Adds one byte to the running CRC.
+ * CRC-16/CCITT-FALSE, one bit at a time: slower than a table but needs no memory. */
 uint16_t frame_crc(uint16_t crc, uint8_t byte)
 {
     uint8_t i;
@@ -181,6 +183,8 @@ uint16_t frame_crc(uint16_t crc, uint8_t byte)
     return crc;
 }
 
+/* Builds a complete frame in out, ready to send. Returns its size, or 0 if the
+ * payload is too long. */
 uint8_t frame_build(uint8_t *out, uint8_t type, uint8_t sequence,
                     const uint8_t *payload, uint8_t length)
 {
@@ -200,17 +204,21 @@ uint8_t frame_build(uint8_t *out, uint8_t type, uint8_t sequence,
     return length + FRAME_OVERHEAD;
 }
 
+/* Makes the receiver wait for the start of a new frame. */
 void frame_reset(FrameReceiver *rx)
 {
     rx->state = WAIT_STX;
 }
 
+/* Gives up on the current frame and reports it as damaged. */
 static FrameEvent reject(FrameReceiver *rx)
 {
     rx->state = WAIT_STX;
     return FRAME_BAD;
 }
 
+/* Feeds in one received byte. Returns FRAME_GOOD or FRAME_BAD when a frame ends,
+ * and FRAME_NONE while there is more to come. */
 FrameEvent frame_receive(FrameReceiver *rx, uint8_t byte, uint32_t now_ms)
 {
     rx->last_byte_ms = now_ms;
@@ -267,7 +275,8 @@ FrameEvent frame_receive(FrameReceiver *rx, uint8_t byte, uint32_t now_ms)
     }
 }
 
-/* Call regularly. Without this, one lost byte would leave the receiver waiting forever. */
+/* Abandons a frame that stopped part-way through.
+ * Call regularly. Without this, one lost byte would leave the receiver waiting forever. */
 FrameEvent frame_check_gap(FrameReceiver *rx, uint32_t now_ms)
 {
     if (rx->state != WAIT_STX && now_ms - rx->last_byte_ms > FRAME_GAP_MS) return reject(rx);
@@ -275,6 +284,7 @@ FrameEvent frame_check_gap(FrameReceiver *rx, uint32_t now_ms)
 }
 
 /* ----- shared/requester.c ----- */
+/* Prepares Board A's side of the link. send and clock_ms come from the board. */
 void requester_init(Requester *r, SendFunction send, ClockFunction clock_ms)
 {
     r->send = send;
@@ -286,6 +296,7 @@ void requester_init(Requester *r, SendFunction send, ClockFunction clock_ms)
     frame_reset(&r->rx);
 }
 
+/* Sends the current frame, adding a deliberate fault if one was requested. */
 static void transmit(Requester *r)
 {
     uint8_t last = r->frame_length - 2;     /* low byte of the CRC */
@@ -302,12 +313,14 @@ static void transmit(Requester *r)
     r->sent_ms = r->clock_ms();
 }
 
+/* Sends the request again, or gives up after the last attempt. */
 static void retry(Requester *r)
 {
     if (r->attempts >= MAX_ATTEMPTS) r->state = REQUEST_FAILED;
     else transmit(r);
 }
 
+/* Starts a new request and sends it for the first time. */
 uint8_t requester_start(Requester *r, const char *text, uint8_t length)
 {
     if (r->state != REQUEST_IDLE || length == 0 || length > FRAME_MAX_PAYLOAD) return 0;
@@ -320,6 +333,7 @@ uint8_t requester_start(Requester *r, const char *text, uint8_t length)
     return 1;
 }
 
+/* Handles one byte from Board B, and acts when it completes a reply. */
 void requester_receive(Requester *r, uint8_t byte)
 {
     if (r->state != REQUEST_IDLE && r->state != REQUEST_WAITING) return;  /* keep the reply */
@@ -337,6 +351,7 @@ void requester_receive(Requester *r, uint8_t byte)
     }
 }
 
+/* Retries if a reply is overdue, then reports the state of the request. */
 RequestState requester_poll(Requester *r)
 {
     RequestState current;
@@ -350,12 +365,14 @@ RequestState requester_poll(Requester *r)
 }
 
 /* ----- shared/blinker.c ----- */
+/* Starts a series of flashes. 0 flashes turns the LED off. */
 void blinker_start(Blinker *b, uint8_t flashes, uint32_t now_ms)
 {
     b->flashes = flashes;
     b->start_ms = now_ms;
 }
 
+/* Works out from the time whether the LED should be on right now. */
 uint8_t blinker_level(Blinker *b, uint32_t now_ms)
 {
     uint32_t phase = (now_ms - b->start_ms) / BLINK_MS;
@@ -370,6 +387,7 @@ uint8_t blinker_level(Blinker *b, uint32_t now_ms)
 
 /* ===================== Board A sketch ===================== */
 
+/* Pins and speeds */
 const uint8_t LINK_RX_PIN = 10;
 const uint8_t LINK_TX_PIN = 11;
 const uint8_t STATUS_LED = LED_BUILTIN;
@@ -377,19 +395,24 @@ const unsigned long BAUD = 9600;
 /* The TinkerCAD Serial Monitor may not send a newline, so a pause also ends a line. */
 const unsigned long LINE_PAUSE_MS = 200;
 
+/* Program state */
 SoftwareSerial boardB(LINK_RX_PIN, LINK_TX_PIN);
 Requester requester;
 Blinker statusLed;
 
+/* The line being typed */
 char line[FRAME_MAX_PAYLOAD + 1];
 uint8_t lineLength = 0;
 bool lineTooLong = false;
 unsigned long lastKeyMs = 0;
 unsigned long requestMs = 0;
 
+/* Sends a finished frame to Board B. */
 void sendToB(const uint8_t *data, uint8_t length) { boardB.write(data, length); }
+/* Gives the protocol code the current time in milliseconds. */
 uint32_t clockMs() { return millis(); }
 
+/* Acts on a finished line: runs a demo command, or sends the expression to Board B. */
 void handleLine()
 {
   line[lineLength] = '\0';
@@ -414,6 +437,7 @@ void handleLine()
   lineTooLong = false;
 }
 
+/* Collects typed characters until the line is finished. */
 void readConsole()
 {
   while (Serial.available()) {
@@ -429,6 +453,7 @@ void readConsole()
   if (lineLength > 0 && millis() - lastKeyMs > LINE_PAUSE_MS) handleLine();
 }
 
+/* Prints how many attempts the request took and how long it took. */
 void printAttempts()
 {
   Serial.print(F("   ("));
@@ -438,6 +463,7 @@ void printAttempts()
   Serial.println(F(" ms)"));
 }
 
+/* Runs once at start-up: sets up the LED, both serial ports and the protocol. */
 void setup()
 {
   pinMode(STATUS_LED, OUTPUT);
@@ -448,33 +474,37 @@ void setup()
   Serial.println(F("Board A ready. Type an expression, e.g. -sqrt(2+4.25*8)"));
 }
 
+/* Runs repeatedly: check for replies, act on them, read the keyboard, update the LED. */
 void loop()
 {
+  /* Pass everything Board B has sent to the protocol code. */
   while (boardB.available()) requester_receive(&requester, boardB.read());
 
+  /* Then act on the state of the current request. */
   switch (requester_poll(&requester)) {
-  case REQUEST_IDLE:
+  case REQUEST_IDLE:        /* nothing in progress: accept input */
     readConsole();
     break;
-  case REQUEST_WAITING:
+  case REQUEST_WAITING:     /* no answer yet */
     break;
-  case REQUEST_RESULT:
+  case REQUEST_RESULT:      /* Board B sent an answer */
     Serial.print(F("= "));
     Serial.print((const char *)requester.rx.payload);
     printAttempts();
     break;
-  case REQUEST_REFUSED:
+  case REQUEST_REFUSED:     /* Board B found a mistake in the expression */
     Serial.print(F("Error: "));
     Serial.print(calc_status_text(requester.rx.payload[0]));
     Serial.print(F(" at character "));
     Serial.print(requester.rx.payload[1] + 1);
     printAttempts();
     break;
-  case REQUEST_FAILED:
+  case REQUEST_FAILED:      /* every attempt failed */
     Serial.print(F("No reply from Board B"));
     printAttempts();
     blinker_start(&statusLed, 3, millis());
     break;
   }
+  /* The LED flashes three times after a failed request. */
   digitalWrite(STATUS_LED, blinker_level(&statusLed, millis()));
 }

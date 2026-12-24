@@ -138,6 +138,7 @@ typedef struct {
 
 static float parse_sum(Parser *p);
 
+/* Records an error and where it happened. Returns 0 so callers can return it directly. */
 static float fail(Parser *p, CalcStatus status, uint8_t pos)
 {
     if (p->status == CALC_OK) {       /* keep the first error only */
@@ -147,21 +148,25 @@ static float fail(Parser *p, CalcStatus status, uint8_t pos)
     return 0.0f;
 }
 
+/* Skips spaces and returns the next character without using it up. */
 static char peek(Parser *p)
 {
     while (p->text[p->pos] == ' ' || p->text[p->pos] == '\t') p->pos++;
     return p->text[p->pos];
 }
 
+/* Returns 1 for the characters 0 to 9. */
 static uint8_t is_digit(char c) { return c >= '0' && c <= '9'; }
 
-/* Any step that leaves the float range is reported instead of printing "inf". */
+/* Checks the result of each calculation.
+ * Any step that leaves the float range is reported instead of printing "inf". */
 static float check_range(Parser *p, float value, uint8_t pos)
 {
     if (isinf(value) || isnan(value)) return fail(p, CALC_ERR_OVERFLOW, pos);
     return value;
 }
 
+/* Multiplies value by 10 to the power of exponent. */
 static float scale_by_ten(float value, int16_t exponent)
 {
     float power = 1.0f;
@@ -178,6 +183,7 @@ static float scale_by_ten(float value, int16_t exponent)
     return exponent < 0 ? value / power : value * power;
 }
 
+/* Reads a number such as 12, 4.25 or 1.5e8. */
 static float parse_number(Parser *p)
 {
     uint8_t  start = p->pos;
@@ -241,6 +247,7 @@ static float parse_brackets(Parser *p)
     return value;
 }
 
+/* Reads a single value: a number, a bracketed expression or sqrt(...). */
 static float parse_primary(Parser *p)
 {
     char c = peek(p);
@@ -267,6 +274,7 @@ static float parse_primary(Parser *p)
     return fail(p, CALC_ERR_SYNTAX, start);
 }
 
+/* Reads a value with any number of + or - signs in front of it. */
 static float parse_signed(Parser *p)
 {
     uint8_t negative = 0;
@@ -282,6 +290,7 @@ static float parse_signed(Parser *p)
     return negative ? -value : value;
 }
 
+/* Handles * and /, which are worked out before + and -. */
 static float parse_product(Parser *p)
 {
     float value = parse_signed(p);
@@ -301,6 +310,7 @@ static float parse_product(Parser *p)
     return value;
 }
 
+/* Handles + and -, the last operations to be worked out. */
 static float parse_sum(Parser *p)
 {
     float value = parse_product(p);
@@ -315,6 +325,7 @@ static float parse_sum(Parser *p)
     return value;
 }
 
+/* Evaluates a whole expression, and checks that nothing is left over at the end. */
 CalcStatus calc_evaluate(const char *text, float *value, uint8_t *position)
 {
     Parser p;
@@ -337,6 +348,7 @@ CalcStatus calc_evaluate(const char *text, float *value, uint8_t *position)
 
 /* ---- Number to text. printf("%f") is left out of the Arduino build by default. ---- */
 
+/* Writes a whole number as text. Returns the number of characters. */
 static uint8_t put_unsigned(uint32_t n, char *out)
 {
     char reversed[10];
@@ -350,7 +362,8 @@ static uint8_t put_unsigned(uint32_t n, char *out)
     return count;
 }
 
-/* Adding 0.5f and truncating is wrong above 2^23, where floats have no halves. */
+/* Rounds to the nearest whole number.
+ * Adding 0.5f and truncating is wrong above 2^23, where floats have no halves. */
 static uint32_t round_to_integer(float value)
 {
     uint32_t n = (uint32_t)value;
@@ -387,6 +400,7 @@ static uint8_t put_decimal(uint32_t whole, uint32_t fraction, uint8_t places, ch
     return len;
 }
 
+/* Turns a result into text, as an ordinary decimal or with an exponent. */
 uint8_t calc_format(float value, char *out)
 {
     uint8_t len = 0;
@@ -453,7 +467,8 @@ uint8_t calc_format(float value, char *out)
 enum { WAIT_STX, WAIT_LENGTH, WAIT_SEQUENCE, WAIT_TYPE, WAIT_PAYLOAD,
        WAIT_CRC_HIGH, WAIT_CRC_LOW, WAIT_ETX };
 
-/* CRC-16/CCITT-FALSE, one bit at a time: slower than a table but needs no memory. */
+/* Adds one byte to the running CRC.
+ * CRC-16/CCITT-FALSE, one bit at a time: slower than a table but needs no memory. */
 uint16_t frame_crc(uint16_t crc, uint8_t byte)
 {
     uint8_t i;
@@ -464,6 +479,8 @@ uint16_t frame_crc(uint16_t crc, uint8_t byte)
     return crc;
 }
 
+/* Builds a complete frame in out, ready to send. Returns its size, or 0 if the
+ * payload is too long. */
 uint8_t frame_build(uint8_t *out, uint8_t type, uint8_t sequence,
                     const uint8_t *payload, uint8_t length)
 {
@@ -483,17 +500,21 @@ uint8_t frame_build(uint8_t *out, uint8_t type, uint8_t sequence,
     return length + FRAME_OVERHEAD;
 }
 
+/* Makes the receiver wait for the start of a new frame. */
 void frame_reset(FrameReceiver *rx)
 {
     rx->state = WAIT_STX;
 }
 
+/* Gives up on the current frame and reports it as damaged. */
 static FrameEvent reject(FrameReceiver *rx)
 {
     rx->state = WAIT_STX;
     return FRAME_BAD;
 }
 
+/* Feeds in one received byte. Returns FRAME_GOOD or FRAME_BAD when a frame ends,
+ * and FRAME_NONE while there is more to come. */
 FrameEvent frame_receive(FrameReceiver *rx, uint8_t byte, uint32_t now_ms)
 {
     rx->last_byte_ms = now_ms;
@@ -550,7 +571,8 @@ FrameEvent frame_receive(FrameReceiver *rx, uint8_t byte, uint32_t now_ms)
     }
 }
 
-/* Call regularly. Without this, one lost byte would leave the receiver waiting forever. */
+/* Abandons a frame that stopped part-way through.
+ * Call regularly. Without this, one lost byte would leave the receiver waiting forever. */
 FrameEvent frame_check_gap(FrameReceiver *rx, uint32_t now_ms)
 {
     if (rx->state != WAIT_STX && now_ms - rx->last_byte_ms > FRAME_GAP_MS) return reject(rx);
@@ -558,13 +580,15 @@ FrameEvent frame_check_gap(FrameReceiver *rx, uint32_t now_ms)
 }
 
 /* ----- shared/responder.c ----- */
-/* Every reply is small: a result, or two bytes describing an error. */
+/* Builds a reply and sends it to Board A.
+ * Every reply is small: a result, or two bytes describing an error. */
 static void reply(Responder *r, uint8_t type, uint8_t sequence, const uint8_t *data, uint8_t length)
 {
     uint8_t frame[CALC_RESULT_SIZE + FRAME_OVERHEAD];
     r->send(frame, frame_build(frame, type, sequence, data, length));
 }
 
+/* Acts on a finished frame: evaluates the expression and replies, or asks for a resend. */
 static ResponderEvent handle(Responder *r, FrameEvent event)
 {
     float value;
@@ -592,6 +616,7 @@ static ResponderEvent handle(Responder *r, FrameEvent event)
     }
 }
 
+/* Prepares Board B's side of the link. send comes from the board. */
 void responder_init(Responder *r, SendFunction send)
 {
     r->send = send;
@@ -600,23 +625,27 @@ void responder_init(Responder *r, SendFunction send)
     frame_reset(&r->rx);
 }
 
+/* Handles one byte from Board A, and replies when it completes a request. */
 ResponderEvent responder_receive(Responder *r, uint8_t byte, uint32_t now_ms)
 {
     return handle(r, frame_receive(&r->rx, byte, now_ms));
 }
 
+/* Asks for a resend if a request stopped part-way through. */
 ResponderEvent responder_poll(Responder *r, uint32_t now_ms)
 {
     return handle(r, frame_check_gap(&r->rx, now_ms));
 }
 
 /* ----- shared/blinker.c ----- */
+/* Starts a series of flashes. 0 flashes turns the LED off. */
 void blinker_start(Blinker *b, uint8_t flashes, uint32_t now_ms)
 {
     b->flashes = flashes;
     b->start_ms = now_ms;
 }
 
+/* Works out from the time whether the LED should be on right now. */
 uint8_t blinker_level(Blinker *b, uint32_t now_ms)
 {
     uint32_t phase = (now_ms - b->start_ms) / BLINK_MS;
@@ -631,40 +660,45 @@ uint8_t blinker_level(Blinker *b, uint32_t now_ms)
 
 /* ===================== Board B sketch ===================== */
 
+/* Pins and speeds */
 const uint8_t LINK_RX_PIN = 10;
 const uint8_t LINK_TX_PIN = 11;
 const uint8_t STATUS_LED = LED_BUILTIN;
 const unsigned long BAUD = 9600;
 
+/* Program state */
 SoftwareSerial boardA(LINK_RX_PIN, LINK_TX_PIN);
 Responder responder;
 Blinker statusLed;
 
+/* Sends a finished frame to Board A. */
 void sendToA(const uint8_t *data, uint8_t length) { boardA.write(data, length); }
 
-/* The reply has already been sent by now, so logging cannot delay it. */
+/* Logs what just happened on the Serial Monitor.
+ * The reply has already been sent by now, so logging cannot delay it. */
 void report(ResponderEvent event)
 {
   switch (event) {
-  case RESPONDER_NOTHING:
+  case RESPONDER_NOTHING:   /* no complete message yet */
     return;
-  case RESPONDER_ANSWERED:
+  case RESPONDER_ANSWERED:  /* evaluated successfully */
     Serial.print((const char *)responder.rx.payload);
     Serial.print(F(" = "));
     Serial.println(responder.result);
     break;
-  case RESPONDER_REFUSED:
+  case RESPONDER_REFUSED:   /* mistake in the expression */
     Serial.print((const char *)responder.rx.payload);
     Serial.print(F(" : error "));
     Serial.println((int)responder.status);
     break;
-  case RESPONDER_NAKED:
+  case RESPONDER_NAKED:     /* damaged message */
     Serial.println(F("Damaged frame, asked for a resend"));
     blinker_start(&statusLed, 3, millis());
     break;
   }
 }
 
+/* Runs once at start-up: sets up the LED, both serial ports and the protocol. */
 void setup()
 {
   pinMode(STATUS_LED, OUTPUT);
@@ -675,9 +709,13 @@ void setup()
   Serial.println(F("Board B ready"));
 }
 
+/* Runs repeatedly: answer requests, check for incomplete messages, update the LED. */
 void loop()
 {
+  /* Pass everything Board A has sent to the protocol code, which also replies. */
   while (boardA.available()) report(responder_receive(&responder, boardA.read(), millis()));
+  /* Notice a message that stopped part-way through. */
   report(responder_poll(&responder, millis()));
+  /* The LED flashes three times after a damaged message. */
   digitalWrite(STATUS_LED, blinker_level(&statusLed, millis()));
 }
