@@ -4,14 +4,16 @@ Two microcontroller boards talk over a serial link. Board A sends a numerical ex
 
 ```
 > -sqrt(2+4.25*8)
-= -6.0   (1 attempt, 37 ms)
+= -6.0   (1 attempt, 221 ms)
 ```
+
+The time is from the 1200 baud TinkerCAD version, run in an emulator.
 
 There are two implementations, which use the same link protocol. TinkerCAD could not compile the shared code, so its sketches are a plainer rewrite of it:
 
 | Folder | Boards | Why it is here |
 |---|---|---|
-| [`arduino/`](arduino/) | 2 × Arduino Uno | Runs in TinkerCAD, using the sketches in [`arduino/tinkercad_tests/`](arduino/tinkercad_tests/). This is the version in the demo. |
+| [`arduino/`](arduino/) | 2 × Arduino Uno | Runs in TinkerCAD, using [`node_a.ino`](arduino/node_a/node_a.ino) and [`node_b.ino`](arduino/node_b/node_b.ino). This is the version in the demo. |
 | [`stm32/`](stm32/) | 2 × STM32F3 Discovery | Register-level C, built on drivers from my MTRX2700 coursework. |
 | [`shared/`](shared/) | Any | The expression parser and link protocol, with no hardware access. |
 
@@ -19,7 +21,7 @@ There are two implementations, which use the same link protocol. TinkerCAD could
 
 - **Arduino:** follow [`arduino/README.md`](arduino/README.md). You need two Unos and three wires.
 - **STM32:** follow [`stm32/README.md`](stm32/README.md).
-- **Tests on a PC:** `make test` (needs GCC and Python 3).
+- **Tests on a PC:** `make test` (needs GCC and Python 3). `make test-tinkercad` also needs G++.
 
 ## What it handles
 
@@ -36,18 +38,20 @@ Results are single precision, so expect about 7 significant digits. The Uno has 
 | Level | What was checked |
 |---|---|
 | PC tests | Expressions with known answers and errors; 100,000 random expressions compared with double precision; 300,000 random inputs; every 1-bit and 2-bit error in a sample frame; 20,000 requests over a noisy simulated wire |
-| Two emulated Unos | The compiled sketches, running on [avr8js](https://github.com/wokwi/avr8js) with their pins connected |
+| Parser comparison | 1.5 million random inputs given to the TinkerCAD parser and the shared one. Every answer, error and error position matched |
+| Two emulated Unos | The shared-code sketches and the TinkerCAD sketches, compiled and running on [avr8js](https://github.com/wokwi/avr8js) with their pins connected. The TinkerCAD pair is also run with coarse signal timing |
 | Two emulated STM32F303s | The compiled firmware, running in [Renode](https://renode.io) with its UARTs connected |
 
 On the noisy wire, 1% of bytes were lost or changed. 19,938 of the 20,000 requests were answered correctly, 62 were reported as failed, and none returned a wrong answer.
 
-**TinkerCAD:** basic requests work with the `slow_node` sketches. These sketches are not covered by the automated tests above.
+**TinkerCAD:** basic requests work. Damaged and lost requests, a removed wire and an 80-character expression pass in the emulator but have not been recorded in TinkerCAD itself.
 
 **Not tested:** neither version has run on physical boards. The simulators do not model electrical noise or differences between the two boards' clocks.
 
 ## Documents
 
-- [`docs/DESIGN.md`](docs/DESIGN.md): the decisions, the alternatives and the message format
+- [`docs/DESIGN_DECISIONS.md`](docs/DESIGN_DECISIONS.md): **start here.** A summary of the decisions, problems and testing
+- [`docs/DESIGN.md`](docs/DESIGN.md): the full reasoning, the alternatives and the message format
 - [`docs/LOG.md`](docs/LOG.md): iterations and problems, in order
 - [`docs/AI_USE.md`](docs/AI_USE.md): where and how AI was used
 

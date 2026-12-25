@@ -58,12 +58,13 @@ Board A sends one request at a time. The result also serves as the acknowledgeme
 ### SoftwareSerial for the Uno link
 - An Uno has one hardware UART, and the Serial Monitor needs it. The link uses SoftwareSerial on pins 10 and 11 instead.
 - SoftwareSerial cannot send and receive at the same time. That suits this protocol, because the boards take turns.
-- **Speed:** I first chose 9600 baud, expecting plenty of timing margin. It worked in the emulator, but messages arrived damaged in TinkerCAD. The TinkerCAD sketches use 1200 baud, with a 5 ms rest after each byte and longer timeouts (2 seconds for a reply, 200 ms for a gap).
+- **Speed:** I first chose 9600 baud, expecting plenty of timing margin. It worked in the emulator, but messages arrived damaged in TinkerCAD. `arduino/simulation/timing_test.mjs` reproduces this. The TinkerCAD sketches use 1200 baud, with a 5 ms rest after each byte and longer timeouts (2 seconds for a reply, 200 ms for a gap).
 - **Cost:** each byte takes about 13 ms to send, compared with about 1 ms at 9600 baud.
 
 ### A separate, plainer version for TinkerCAD
-- TinkerCAD rejected the shared code, so `slow_node_a.ino` and `slow_node_b.ino` avoid structs, enums and namespaces.
-- **Drawback:** there are now two copies of the parser and protocol on the Arduino side. A fix in `shared/` has to be repeated by hand, and `make test` does not check the copy.
+- TinkerCAD rejected the shared code, so `arduino/node_a/node_a.ino` and `arduino/node_b/node_b.ino` avoid structs, enums and namespaces.
+- **Drawback:** there are now two copies of the parser and protocol on the Arduino side. A fix in `shared/` has to be repeated by hand.
+- **Check:** `make test-tinkercad` gives both parsers the same 1.5 million random inputs and fails if any answer or error differs. The emulator test covers the copied protocol.
 
 ### 38400 baud for the STM32 link
 - With the 8 MHz internal clock, 115200 baud can only be reached to within 0.64%, and 38400 to within 0.16%. Both boards use internal oscillators that also drift, so the link uses the more accurate rate.

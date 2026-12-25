@@ -2,6 +2,9 @@
   "name": "uno-pair-simulation",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node pair_test.mjs" },
+  "scripts": {
+    "test": "node pair_test.mjs && node timing_test.mjs",
+    "test:timing": "node timing_test.mjs"
+  },
   "dependencies": { "avr8js": "0.21.1" }
 }

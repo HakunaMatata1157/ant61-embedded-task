@@ -25,7 +25,9 @@ Board B's Serial Monitor shows what it received and answered. Set both Serial Mo
 | `node_a/node_a.ino`, `node_b/node_b.ino` | **TinkerCAD.** Basic Arduino code with a 1200 baud link |
 | `emulator_sketches/` | The emulator test. Generated from `shared/`. TinkerCAD rejects these with "invalid header file" |
 
-Both pairs use the same message format. The files in `tinkercad_tests/` are the steps that led to the working pair, which is the same code as `slow_node_a.ino` and `slow_node_b.ino` there, as described in [`docs/LOG.md`](../docs/LOG.md).
+Both pairs use the same message format.
+
+The `tinkercad_tests/` folder keeps the sketches from debugging, in the order described in [`docs/LOG.md`](../docs/LOG.md). The last pair, `slow_node_a.ino` and `slow_node_b.ino`, became `node_a.ino` and `node_b.ino`.
 
 ## Demo commands
 
@@ -40,7 +42,7 @@ You can also delete a link wire while it runs. Board A reports `No reply from Bo
 
 ## Editing the code
 
-The sketches in `emulator_sketches/` are generated. To change them, edit `shared/` or `arduino/templates/`, then run `make sketches` from the top folder. The TinkerCAD sketches in `node_a/` and `node_b/` are separate, so any change has to be made there by hand as well.
+The sketches in `emulator_sketches/` are generated. To change them, edit `shared/` or `arduino/templates/`, then run `make sketches` from the top folder. The TinkerCAD sketches in `node_a/` and `node_b/` are separate, so any change has to be made there by hand as well. `make test-tinkercad` checks that their parser still gives the same answers as `shared/`.
 
 ## Emulator test
 
@@ -53,4 +55,7 @@ npm install
 npm test
 ```
 
-This compiles the sketches with the official Arduino core and runs them on two emulated Unos. It checks answers, errors, damaged and lost requests, an unplugged link, 40 requests in a row, and how much memory is never touched. It does not cover the TinkerCAD sketches.
+This compiles the sketches with the official Arduino core and runs them on two emulated Unos. It takes about two minutes and has two parts:
+
+- `pair_test.mjs` runs the sketches in `emulator_sketches/`. It checks answers, errors, damaged and lost requests, an unplugged link, 40 requests in a row, and how much memory is never touched.
+- `timing_test.mjs` runs the TinkerCAD sketches. It repeats the main checks with signals that only cross between the boards every 100 or 200 microseconds. It also shows the earlier 9600 baud version failing the way it did in TinkerCAD. Run it alone with `npm run test:timing`.

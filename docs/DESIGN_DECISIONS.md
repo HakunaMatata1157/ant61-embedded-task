@@ -108,7 +108,7 @@ The plan was one shared codebase. TinkerCAD would not compile it, so the demo us
 | **Shared code, plus a plain TinkerCAD copy (chosen)** | The demo runs. The STM32 version keeps the tested shared code. | A fix in the shared code has to be repeated by hand in the copy. |
 | Plain code everywhere | One version again. | Loses the structure that lets the same logic run on a PC, an Uno and an STM32. |
 
-The rewritten parser was compared with the original on about 1.5 million random inputs. Every answer and error matched.
+The rewritten parser was compared with the original on about 1.5 million random inputs. Every answer and error matched. `make test-tinkercad` repeats this.
 
 ## Problems faced
 
@@ -136,7 +136,7 @@ Step 6 was the turning point. "No reply" looked like a wiring fault until Board 
 
 ### Why 9600 baud was probably too fast
 
-Emulated boards that only saw each other's signals every 100 microseconds failed the way TinkerCAD did.
+Emulated boards that only saw each other's signals every 100 microseconds failed the way TinkerCAD did. `arduino/simulation/timing_test.mjs` repeats this experiment.
 
 | | Duration | Effect |
 |---|---|---|
@@ -146,7 +146,7 @@ Emulated boards that only saw each other's signals every 100 microseconds failed
 
 | Same symptoms | TinkerCAD | Emulator |
 |---|---|---|
-| Board A gave up after | 4 attempts, 2,103 ms | 4 attempts, 2,091 ms |
+| Board A gave up after | 4 attempts, 2,103 ms | 4 attempts, usually about 2,091 ms |
 | Board B reported | "Damaged frame" | "Damaged frame" |
 
 - **The cost:** each byte now takes about 13 ms to send, up from about 1 ms.
@@ -162,7 +162,7 @@ PC test of the shared code: 20,000 requests over a noisy link, with 1% of bytes 
 
 - **PC tests:** known answers and errors, 100,000 random expressions and 300,000 random inputs.
 - **Emulated boards:** two Unos and two STM32F303s running compiled firmware, with lost and damaged messages.
-- **TinkerCAD:** basic requests work at 1200 baud. These sketches are not in the repository's automated tests yet.
+- **TinkerCAD sketches:** basic requests work in TinkerCAD at 1200 baud. In the emulator, they also pass with damaged and lost messages, a removed wire and coarse signal timing.
 
 ## Limits and next steps
 
@@ -177,11 +177,6 @@ PC test of the shared code: 20,000 requests over a noisy link, with 1% of bytes 
 
 1. Get a second STM32 board and test the full link on real hardware.
 2. Try damaged and lost messages, a removed wire and an 80-character expression in TinkerCAD.
-3. Bring the TinkerCAD sketches under the automated tests.
-4. Add a watchdog timer.
+3. Add a watchdog timer.
 
 **Main lesson:** passing in one simulator did not mean it would work in another.
-
-## Use of AI
-
-Claude wrote much of the code and tests, suggested causes while debugging, and drafted the documents, including this one. The STM32 version builds on MTRX2700 group work. Details are in [`AI_USE.md`](AI_USE.md).
