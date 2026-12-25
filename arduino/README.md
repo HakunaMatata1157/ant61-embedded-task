@@ -11,8 +11,8 @@
    | pin 10 | pin 11 |
    | GND | GND |
 
-3. Open **Code**, choose **Text**, and select Board A from the board list. Replace everything with [`tinkercad_tests/slow_node_a.ino`](tinkercad_tests/slow_node_a.ino).
-4. Select Board B and do the same with [`tinkercad_tests/slow_node_b.ino`](tinkercad_tests/slow_node_b.ino).
+3. Open **Code**, choose **Text**, and select Board A from the board list. Replace everything with [`node_a/node_a.ino`](node_a/node_a.ino).
+4. Select Board B and do the same with [`node_b/node_b.ino`](node_b/node_b.ino).
 5. Start the simulation, select Board A and open its **Serial Monitor**.
 6. Type `-sqrt(2+4.25*8)` and send it.
 
@@ -22,10 +22,10 @@ Board B's Serial Monitor shows what it received and answered. Set both Serial Mo
 
 | Sketches | Use them for |
 |---|---|
-| `tinkercad_tests/slow_node_a.ino`, `slow_node_b.ino` | **TinkerCAD.** Basic Arduino code with a 1200 baud link |
-| `node_a/node_a.ino`, `node_b/node_b.ino` | The emulator test. TinkerCAD rejects these with "invalid header file" |
+| `node_a/node_a.ino`, `node_b/node_b.ino` | **TinkerCAD.** Basic Arduino code with a 1200 baud link |
+| `emulator_sketches/` | The emulator test. Generated from `shared/`. TinkerCAD rejects these with "invalid header file" |
 
-Both pairs use the same message format. The other files in `tinkercad_tests/` are the steps that led to the working pair, as described in [`docs/LOG.md`](../docs/LOG.md).
+Both pairs use the same message format. The files in `tinkercad_tests/` are the steps that led to the working pair, which is the same code as `slow_node_a.ino` and `slow_node_b.ino` there, as described in [`docs/LOG.md`](../docs/LOG.md).
 
 ## Demo commands
 
@@ -40,7 +40,7 @@ You can also delete a link wire while it runs. Board A reports `No reply from Bo
 
 ## Editing the code
 
-The `node_a` and `node_b` sketches are generated. To change them, edit `shared/` or `arduino/templates/`, then run `make sketches` from the top folder. The `slow_node` sketches are separate copies, so any change has to be made there by hand as well.
+The sketches in `emulator_sketches/` are generated. To change them, edit `shared/` or `arduino/templates/`, then run `make sketches` from the top folder. The TinkerCAD sketches in `node_a/` and `node_b/` are separate, so any change has to be made there by hand as well.
 
 ## Emulator test
 
@@ -53,4 +53,4 @@ npm install
 npm test
 ```
 
-This compiles the sketches with the official Arduino core and runs them on two emulated Unos. It checks answers, errors, damaged and lost requests, an unplugged link, 40 requests in a row, and how much memory is never touched. It does not cover the `slow_node` sketches.
+This compiles the sketches with the official Arduino core and runs them on two emulated Unos. It checks answers, errors, damaged and lost requests, an unplugged link, 40 requests in a row, and how much memory is never touched. It does not cover the TinkerCAD sketches.

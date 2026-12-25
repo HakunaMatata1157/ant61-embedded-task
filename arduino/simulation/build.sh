@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compiles both sketches for an Uno with the real Arduino core. Needs avr-gcc and git.
+# Compiles both sketches in emulator_sketches/ for an Uno with the real Arduino core. Needs avr-gcc and git.
 set -e
 cd "$(dirname "$0")"
 CORE=${CORE:-ArduinoCore-avr}
@@ -9,7 +9,7 @@ FLAGS="-mmcu=atmega328p -DF_CPU=16000000L -DARDUINO=10819 -DARDUINO_AVR_UNO -DAR
   -I$CORE/cores/arduino -I$CORE/variants/standard -I$CORE/libraries/SoftwareSerial/src"
 mkdir -p build
 for node in node_a node_b; do
-  { echo '#include <Arduino.h>'; cat ../$node/$node.ino; } > build/$node.cpp
+  { echo '#include <Arduino.h>'; cat ../emulator_sketches/$node/$node.ino; } > build/$node.cpp
   avr-gcc $FLAGS -w -c -x assembler-with-cpp "$CORE/cores/arduino/wiring_pulse.S" -o build/pulse.o
   avr-g++ $FLAGS -Wall -Wextra -Wno-missing-field-initializers -std=gnu++11 -fno-exceptions -fno-threadsafe-statics -c build/$node.cpp -o build/$node.o
   for f in "$CORE"/cores/arduino/*.c; do avr-gcc $FLAGS -std=gnu11 -c "$f" -o build/$(basename "$f").o; done

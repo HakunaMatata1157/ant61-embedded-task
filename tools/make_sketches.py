@@ -1,9 +1,10 @@
-"""Builds the single-file Arduino sketches.
+"""Builds the single-file sketches for the Arduino emulator test.
 
-TinkerCAD accepts one code file per board, so the modules in shared/ are pasted
-into each sketch here instead of being copied by hand.
+An Arduino sketch is one file per board, so the modules in shared/ are pasted
+into each sketch here instead of being copied by hand. TinkerCAD cannot compile
+the result: it uses the hand-written arduino/node_a and arduino/node_b instead.
 
-  python3 tools/make_sketches.py          write arduino/node_a and arduino/node_b
+  python3 tools/make_sketches.py          write arduino/emulator_sketches
   python3 tools/make_sketches.py --check  fail if the sketches are out of date
 """
 import pathlib
@@ -49,13 +50,13 @@ def build(name):
 
 stale = []
 for name in ("node_a", "node_b"):
-    target = ROOT / "arduino" / name / f"{name}.ino"
+    target = ROOT / "arduino" / "emulator_sketches" / name / f"{name}.ino"
     text = build(name)
     if "--check" in sys.argv:
         if not target.exists() or target.read_text(encoding="utf-8") != text:
             stale.append(name)
     else:
-        target.parent.mkdir(exist_ok=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8", newline="\n")
         print("wrote", target.relative_to(ROOT))
 if stale:
